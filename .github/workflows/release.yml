@@ -1,13 +1,5 @@
 name: 🚀 Release
 
-# ─────────────────────────────────────────────────────────────────────────────
-#  Trigger: push tag v*.*.* ATAU manual dari tab Actions → Run workflow
-#  Fix:
-#    - body changelog ditulis ke file → hindari YAML parse error
-#    - pakai `gh release create` (built-in di runner) → tidak depend action pihak-3
-#    - `go mod download` dihapus, diganti `go mod tidy`
-# ─────────────────────────────────────────────────────────────────────────────
-
 on:
   push:
     tags:
@@ -15,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (e.g. v1.3.0)'
+        description: 'Tag to release (e.g. v1.3.1)'
         required: true
         type: string
       prerelease:
@@ -64,7 +56,6 @@ jobs:
       - name: Extract metadata
         id: meta
         run: |
-          # Resolve tag: dari input manual atau dari git ref
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             TAG="${{ github.event.inputs.tag }}"
           else
@@ -85,13 +76,6 @@ jobs:
           echo "version=${VERSION}"     >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
 
-          echo "Tag     : ${TAG}"
-          echo "Version : ${VERSION}"
-          echo "Pre-rel : ${IS_PRE}"
-
-      # ── Changelog ditulis ke file ────────────────────────────────────────
-      # PENTING: jangan inject changelog langsung ke body: YAML karena
-      # karakter spesial (backtick, hash, quote) akan merusak YAML parser.
       - name: Generate changelog file
         id: changelog
         run: |
@@ -104,7 +88,6 @@ jobs:
             COMMITS=$(git log --pretty=format:"- %s (%h)" "${PREV}..HEAD")
           fi
 
-          # Kategorisasi commit
           FEATURES=$(echo "$COMMITS" | grep -iE "^- (feat|add|new)"    || true)
           FIXES=$(   echo "$COMMITS" | grep -iE "^- (fix|bug|patch)"   || true)
           PERF=$(    echo "$COMMITS" | grep -iE "^- (perf|optim)"      || true)
@@ -113,7 +96,6 @@ jobs:
           OTHERS=$(  echo "$COMMITS" | grep -viE \
             "^- (feat|add|new|fix|bug|patch|perf|optim|doc|readme|refactor|clean)" || true)
 
-          # Tulis ke file – AMAN dari YAML injection
           {
             echo "## 🚀 What's New in ${TAG}"
             echo ""
@@ -194,7 +176,7 @@ jobs:
             echo "./${APP_NAME}-${TAG}-linux-amd64 -p 2080 -t 127.0.0.1:22"
             echo "\`\`\`"
             echo ""
-            echo "_Built with Go \${{ env.GO_VERSION }} · GitHub Actions_"
+            echo "_Built with Go ${GO_VERSION} · GitHub Actions_"
           } > /tmp/release-body.md
 
           cat /tmp/release-body.md
@@ -209,38 +191,38 @@ jobs:
           retention-days: 1
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  2 · Build matrix
+  #  2 · Build matrix (semua jalan cepat di ubuntu-latest via Go cross-compile)
   # ───────────────────────────────────────────────────────────────────────────
   build:
     name: 🏗️ Build [${{ matrix.label }}]
     needs: prepare
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           # Linux
-          - { goos: linux,   goarch: amd64,    runner: ubuntu-latest, ext: '',     label: linux-amd64             }
-          - { goos: linux,   goarch: arm64,    runner: ubuntu-latest, ext: '',     label: linux-arm64             }
-          - { goos: linux,   goarch: arm,      goarm: '7', runner: ubuntu-latest, ext: '', label: linux-armv7    }
-          - { goos: linux,   goarch: arm,      goarm: '6', runner: ubuntu-latest, ext: '', label: linux-armv6    }
-          - { goos: linux,   goarch: '386',    runner: ubuntu-latest, ext: '',     label: linux-386               }
-          - { goos: linux,   goarch: mips,     gomips: softfloat, runner: ubuntu-latest, ext: '', label: linux-mips-softfloat   }
-          - { goos: linux,   goarch: mipsle,   gomips: softfloat, runner: ubuntu-latest, ext: '', label: linux-mipsle-softfloat }
-          - { goos: linux,   goarch: mips64,   runner: ubuntu-latest, ext: '',     label: linux-mips64            }
-          - { goos: linux,   goarch: mips64le, runner: ubuntu-latest, ext: '',     label: linux-mips64le          }
-          - { goos: linux,   goarch: riscv64,  runner: ubuntu-latest, ext: '',     label: linux-riscv64           }
+          - { goos: linux,   goarch: amd64,    ext: '',     label: linux-amd64             }
+          - { goos: linux,   goarch: arm64,    ext: '',     label: linux-arm64             }
+          - { goos: linux,   goarch: arm,      goarm: '7', ext: '', label: linux-armv7     }
+          - { goos: linux,   goarch: arm,      goarm: '6', ext: '', label: linux-armv6     }
+          - { goos: linux,   goarch: '386',    ext: '',     label: linux-386               }
+          - { goos: linux,   goarch: mips,     gomips: softfloat, ext: '', label: linux-mips-softfloat   }
+          - { goos: linux,   goarch: mipsle,   gomips: softfloat, ext: '', label: linux-mipsle-softfloat }
+          - { goos: linux,   goarch: mips64,   ext: '',     label: linux-mips64            }
+          - { goos: linux,   goarch: mips64le, ext: '',     label: linux-mips64le          }
+          - { goos: linux,   goarch: riscv64,  ext: '',     label: linux-riscv64           }
           # Windows
-          - { goos: windows, goarch: amd64,    runner: ubuntu-latest, ext: '.exe', label: windows-amd64           }
-          - { goos: windows, goarch: arm64,    runner: ubuntu-latest, ext: '.exe', label: windows-arm64           }
-          - { goos: windows, goarch: '386',    runner: ubuntu-latest, ext: '.exe', label: windows-386             }
-          # macOS
-          - { goos: darwin,  goarch: amd64,    runner: macos-latest,  ext: '',     label: darwin-amd64            }
-          - { goos: darwin,  goarch: arm64,    runner: macos-latest,  ext: '',     label: darwin-arm64            }
+          - { goos: windows, goarch: amd64,    ext: '.exe', label: windows-amd64           }
+          - { goos: windows, goarch: arm64,    ext: '.exe', label: windows-arm64           }
+          - { goos: windows, goarch: '386',    ext: '.exe', label: windows-386             }
+          # macOS (cross-compiled di ubuntu-latest agar tidak antre runner macos)
+          - { goos: darwin,  goarch: amd64,    ext: '',     label: darwin-amd64            }
+          - { goos: darwin,  goarch: arm64,    ext: '',     label: darwin-arm64            }
           # BSD
-          - { goos: freebsd, goarch: amd64,    runner: ubuntu-latest, ext: '',     label: freebsd-amd64           }
-          - { goos: freebsd, goarch: arm64,    runner: ubuntu-latest, ext: '',     label: freebsd-arm64           }
-          - { goos: openbsd, goarch: amd64,    runner: ubuntu-latest, ext: '',     label: openbsd-amd64           }
+          - { goos: freebsd, goarch: amd64,    ext: '',     label: freebsd-amd64           }
+          - { goos: freebsd, goarch: arm64,    ext: '',     label: freebsd-arm64           }
+          - { goos: openbsd, goarch: amd64,    ext: '',     label: openbsd-amd64           }
 
     steps:
       - uses: actions/checkout@v4
@@ -312,7 +294,7 @@ jobs:
           if-no-files-found: error
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  3 · Publish – pakai `gh` CLI bawaan runner (tidak perlu action pihak-3)
+  #  3 · Publish
   # ───────────────────────────────────────────────────────────────────────────
   release:
     name: 📦 Publish
@@ -321,7 +303,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Download semua artifact build + changelog
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -338,7 +319,6 @@ jobs:
       - name: List assets
         run: ls -lhR release-assets/
 
-      # ── gh release create (built-in, tidak perlu PAT atau action pihak-3) ─
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -346,16 +326,14 @@ jobs:
           IS_PRE:       ${{ needs.prepare.outputs.is_prerelease }}
           IS_DRAFT:     ${{ github.event.inputs.draft == 'true' }}
         run: |
-          # Flag pre-release / draft
           FLAGS=""
           [[ "$IS_PRE"   == "true" ]] && FLAGS="${FLAGS} --prerelease"
           [[ "$IS_DRAFT" == "true" ]] && FLAGS="${FLAGS} --draft"
           [[ "$IS_PRE"   != "true" ]] && FLAGS="${FLAGS} --latest"
 
-          # Buat release atau upload asset jika release sudah ada (mencegah error 'release already exists')
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Release ${TAG} already exists. Uploading assets..."
-            gh release edit "${TAG}" --notes-file release-assets/release-body.md $FLAGS || true
+            gh release edit "${TAG}" --notes-file release-assets/release-body.md || true
             gh release upload "${TAG}" \
               release-assets/*.tar.gz \
               release-assets/*.zip \
